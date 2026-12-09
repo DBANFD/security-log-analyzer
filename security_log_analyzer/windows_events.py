@@ -258,12 +258,22 @@ def etl_records(path, check=lambda: None):
 
 
 def xml_records(stream, check=lambda: None):
-    """Read Event/Events XML without retaining the entire document."""
+    """Read Event/Events XML without retaining the entire document.
+
+    Several Event elements with no Events root (wevtutil qe output) are read as one list.
+    """
+    start = stream.read(4096)
+    bare = start.lstrip(b"\xef\xbb\xbf \t\r\n")
+    wrap = bare.startswith((b"<Event ", b"<Event>", b"<Event\r", b"<Event\n", b"<Event\t"))
+    pending = [b"<Events>", bare] if wrap else [start]
+    closing_tag = [b"</Events>"] if wrap else []
     class SafeReader:
         tail = b""
         def read(self, size):
             check()
-            data = stream.read(min(size, 65536))
+            data = pending.pop(0) if pending else stream.read(min(size, 65536))
+            if not data and closing_tag:
+                data = closing_tag.pop()
             probe = (self.tail + data.replace(b"\x00", b"")).upper()
             if b"<!DOCTYPE" in probe or b"<!ENTITY" in probe:
                 raise ValueError("XML DTDs and entity declarations are not supported.")

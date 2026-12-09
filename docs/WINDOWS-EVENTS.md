@@ -8,12 +8,12 @@
 | --- | --- | --- |
 | `.evtx` | Windows `EventLogReader` via a fixed local Windows PowerShell command | Windows only; message resources depend on installed providers |
 | `.etl` | Windows `tracerpt -of EVTX -lr`, then `EventLogReader` | Windows only; best-effort provider decoding, temporary disk space required |
-| `.xml`, `.xml.gz` | Streaming Windows Event XML parser | All platforms; one `Event` or an `Events` root with `Event` children |
-| `.log`, `.txt`, `.syslog` | Existing text/Syslog/key-value parser | Line-oriented; unknown formats retained as plain messages |
+| `.xml`, or any file that starts with `<Event` | Streaming Windows Event XML parser | All platforms; one `Event`, an `Events` root with `Event` children, or several `Event` elements with no root (`wevtutil qe` output) |
+| `.log`, `.txt`, `.syslog`, other or no extension | Read by content; see the format guide | Unknown line formats retained as plain messages |
 | `.csv`, `.tsv` | Header-based delimited parser | Common field aliases, including provider and event ID |
 | `.jsonl`, `.ndjson` | One object per line | Flat and nested field mapping; see the structured log guide |
 
-Gzip is supported for text/XML formats only. Decompress EVTX/ETL first. This app reads saved files, not live Windows channels or ongoing ETW sessions.
+Compression (gzip, bzip2, xz) is supported for text/XML formats only. Decompress a compressed EVTX/ETL file first; EVTX/ETL files inside a ZIP or TAR archive are extracted and read. An EVTX file is recognized by its content even under another name. This app reads saved files, not live Windows channels or ongoing ETW sessions.
 
 ## What is retained
 
@@ -43,7 +43,7 @@ No extra packages or administrator prompt are needed for importing files the cur
 
 ## Other formats
 
-CEF/LEEF, IIS/W3C, and nested JSON/arrays are available in v0.3. See [Structured logs](STRUCTURED-LOGS.md) for supported variants and limits. PCAP/PCAPNG, legacy EVT, and ZIP bundle ingestion remain outside scope.
+CEF/LEEF, IIS/W3C, and nested JSON/arrays are available in v0.3. See [Structured logs](STRUCTURED-LOGS.md) for supported variants and limits. PCAP/PCAPNG and legacy EVT remain outside scope; ZIP and TAR bundles are read from 0.6.
 
 ## Microsoft references
 

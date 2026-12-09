@@ -115,12 +115,14 @@ class CaseTests(unittest.TestCase):
             f.write('{"Message":"synthetic"}\n')
         self.assertEqual(import_file(self.case, path)["records"], 1)
 
-    def test_corrupt_utf8_rolls_back(self):
+    def test_bytes_that_are_not_utf8_are_kept_and_reported(self):
         path = self.root / "bad.log"
-        path.write_bytes(b"good\n\xff\n")
-        with self.assertRaises(UnicodeDecodeError):
-            import_file(self.case, path)
-        self.assertEqual(summary(self.case)["events"], 0)
+        path.write_bytes(b"good\nanv\xe4ndare failed login\n")
+        result = import_file(self.case, path)
+        self.assertEqual(result["records"], 2)
+        self.assertIn("1 bytes were not UTF-8", result["encoding"])
+        self.assertEqual(query_events(self.case, search="användare")[0]["line"], 2)
+        self.assertIn("Windows-1252", summary(self.case)["imports"][0]["encoding"])
 
     def test_oversized_json_record(self):
         path = self.file("large.jsonl", "x" * (MAX_RECORD + 5) + '\n{"Message":"ok"}\n')

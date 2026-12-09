@@ -4,11 +4,11 @@
 
 ## Selection and provenance
 
-The default `auto` mode recognizes CEF/LEEF markers at token boundaries inside text/Syslog lines. W3C parsing activates on `#Fields`, `#Software`, or `#Version` directives. Dedicated extensions `.cef`, `.leef`, and `.w3c` select their parser directly. Auto does not infer JSON from arbitrary `.log` content: select `json` or `jsonl` explicitly. Gzip is supported for every text format.
+The default `auto` mode picks the parser from the file content; see [How a file is read](FORMATS.md#how-a-file-is-read). It recognizes CEF/LEEF markers at token boundaries inside text/Syslog lines. W3C parsing activates on `#Fields`, `#Software`, or `#Version` directives. Dedicated extensions `.cef`, `.leef`, and `.w3c` select their parser directly. From 0.6, a file whose first lines are each one JSON object is read as JSONL whatever its extension, and a file that starts as a JSON document is read as one. gzip, bzip2 and xz are supported for every text format.
 
-The desktop's **Input format** control and CLI `--format` select `auto`, `text`, `cef`, `leef`, `w3c`, `json`, or `jsonl`. `text` keeps the earlier plain/Syslog/key-value reader. EVTX/ETL/XML must use `auto`. The selected settings apply to the next import; they do not reparse an existing case. A file's original fingerprint still blocks repeat import into the same case, so use a fresh case to compare parser choices.
+The desktop's **Input format** control and CLI `--format` select `auto`, `text`, `csv`, `cef`, `leef`, `w3c`, `json`, or `jsonl`. `text` reads plain/Syslog/key-value lines with no structured detection. EVTX/ETL/XML must use `auto`. The selected settings apply to the next import; they do not reparse an existing case. A file's original fingerprint still blocks repeat import into the same case, so use a fresh case to compare parser choices.
 
-CEF/LEEF/W3C preserve `raw_line` plus parsed headers/attributes. JSON preserves `original` plus `json_path` for each selected event. Inspect these by double-clicking an event. Wrapper metadata such as export pagination and totals is validated but not attached to every event; keep the original export. Unknown/custom fields are available in raw evidence, but the text search covers normalized message/identity/provider fields rather than arbitrary raw JSON.
+CEF/LEEF/W3C preserve `raw_line` plus parsed headers/attributes. JSON preserves `original` plus `json_path` for each selected event. Inspect these by double-clicking an event. Wrapper metadata such as export pagination and totals is validated but not attached to every event; keep the original export. Unknown/custom fields are available in raw evidence, and from 0.6 the text search covers them as `name=value` (JSON fields by dotted path).
 
 ## CEF
 
@@ -28,9 +28,9 @@ Supported `devTimeFormat` patterns: `yyyy-MM-dd HH:mm:ss[.SSS]`, `yyyy-MM-dd HH:
 
 ## IIS/W3C
 
-`#Fields` defines the order for following rows and can change mid-file. Standard metadata directives are skipped. Missing/duplicate headers and mismatched rows are retained as warning events with the source line. Fields are space-separated, with support for double-quoted values. `-` means unavailable. Date/time are UTC regardless of the import offset. Missing dates stay undated; `#Date` is not used to invent a date for a row.
+`#Fields` defines the order for following rows and can change mid-file. Standard metadata directives are skipped. Missing/duplicate headers and mismatched rows are retained as warning events with the source line. Fields are space-separated, with support for double-quoted values. `-` means unavailable. Date/time are UTC regardless of the import offset, unless the file declares `#Time Format: Local` as Windows Firewall logs do; those times carry no offset, so the import offset applies and the events count as assumed. Missing dates stay undated; `#Date` is not used to invent a date for a row.
 
-The parser maps `c-ip`/`s-ip`, `s-computername` or `s-sitename`, `cs-username`, and `cs-method`. The message includes URI stem/query, HTTP status/substatus, time taken, and user agent. Request strings stay encoded as supplied; there is no double decoding or URL fetching. All other fields remain in `w3c_fields`.
+The parser maps `c-ip`/`s-ip` (or `src-ip`/`dst-ip`, and `r-ip` as destination when there is no `s-ip`), `s-computername` or `s-sitename`, `cs-username`, and `cs-method` (or `action`/`s-action`). The message includes URI stem/query (or `cs-host` when there is no stem), HTTP status/substatus, time taken, and user agent. A log with no request fields, such as the Windows Firewall log, gets a message built from its own fields, and its provider is the `#Software` name instead of `IIS/W3C`. Request strings stay encoded as supplied; there is no double decoding or URL fetching. All other fields remain in `w3c_fields`.
 
 4xx/5xx responses receive warning/error severity for triage. They do not establish malicious activity, and W3C records are excluded from the authentication-burst rule. NCSA/Apache combined format and IIS legacy fixed-column formats are not W3C and are not claimed as structured support.
 

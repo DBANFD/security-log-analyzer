@@ -1,5 +1,14 @@
 # Validation
 
+## Version 0.6.0 update, 2026-12-09
+
+- 127 tests passed on Linux with Python 3.11, 3.12, 3.13 and 3.14 (4 Windows-only tests skipped). Not run on Windows before the commit; native EVTX/ETL paths are unchanged apart from being reachable from archive members.
+- Added 36 tests in `tests/test_intake_formats.py`: rotated and extensionless names, format override, UTF-16 with and without BOM, Windows-1252 fallback counting, refusal of binary types, bzip2/xz/gzip by content, ZIP and TAR members as separate sources (duplicates, binary and empty members skipped, traversal-style names used only as labels, nested archives, size limit, damaged archive, nesting bound), JSONL in `.json` and `.log`, one-line wrapper documents, tables in `.txt`, text that only looks tabular or like JSON, headerless CSV, a leading blank line, header detection, Zeek TSV, rootless Event XML, 25 timestamp forms, ambiguous-date handling, rejected values, text-line timestamps, the ISO-prefix host rule, Cisco prefix, Linux audit, Windows Firewall local time, search over unmapped fields with and without the index, and schema 4 to 5 migration.
+- `tools/format_probe.py` writes 48 small synthetic files in common formats and reports what each import produced. On 0.5.0: 17 refused, 18 imported with an undated first event. On 0.6.0: 5 refused (EVTX on Linux, PCAP, duplicate CSV headers, generic XML, a damaged XLSX), 7 undated (six exports whose time column name is not in the alias table, and CMTrace).
+- Cost, measured with the existing benchmarks on Linux, Python 3.13: 1,000,000 fully mapped CSV rows, case 804.5 MiB on 0.5.0 and 805.5 MiB on 0.6.0, import 34.8 s and 39.4 s; 100,000 nested JSON events, 110.0 and 110.1 MiB, 16.4 s and 17.7 s; 300,000 text lines, 193.3 and 193.8 MiB, 12.0 s and 12.5 s. Single runs, so the timings carry run-to-run noise. Exports with many unmapped fields grow the case, because those fields are now indexed.
+- The desktop was driven headlessly under Xvfb (Python 3.14, Tk 9.0): import of a rotated log, a UTF-16 CSV with Date order `dmy`, and a ZIP with one Zeek member and one binary member; the result window, the Sources & quality columns and a search for an unmapped CSV value were checked from the widget contents. No visual review.
+- No external runtime packages were added.
+
 ## Version 0.3.0 update, 2026-11-05
 
 - 70 tests passed on Windows Python 3.11, 3.13, and 3.14, including the existing native EVTX/ETL fixture tests.

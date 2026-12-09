@@ -5,7 +5,7 @@ import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-from .core import create_case, validate_case, import_file, summary, query_events, analyze, load_indicators, load_custom_rules, add_annotation, list_annotations, delete_annotation, source_timeline
+from .core import INPUT_FORMATS, DATE_ORDERS, create_case, validate_case, import_file, import_summary, summary, query_events, analyze, load_indicators, load_custom_rules, add_annotation, list_annotations, delete_annotation, source_timeline
 from .reports import export_csv, export_report
 from . import __version__
 
@@ -70,7 +70,10 @@ class App:
         self.input_format = tk.StringVar(value="auto")
         self.json_path = tk.StringVar()
         ttk.Label(import_settings, text="Input format", foreground=MUTED).pack(side="left", padx=(0, 6))
-        ttk.Combobox(import_settings, textvariable=self.input_format, values=("auto", "text", "cef", "leef", "w3c", "json", "jsonl"), state="readonly", width=10).pack(side="left", padx=(0, 18))
+        ttk.Combobox(import_settings, textvariable=self.input_format, values=INPUT_FORMATS, state="readonly", width=10).pack(side="left", padx=(0, 18))
+        self.date_order = tk.StringVar(value="auto")
+        ttk.Label(import_settings, text="Date order", foreground=MUTED).pack(side="left", padx=(0, 6))
+        ttk.Combobox(import_settings, textvariable=self.date_order, values=DATE_ORDERS, state="readonly", width=6).pack(side="left", padx=(0, 18))
         ttk.Label(import_settings, text="JSON path", foreground=MUTED).pack(side="left", padx=(0, 6))
         ttk.Entry(import_settings, textvariable=self.json_path, width=28).pack(side="left", padx=(0, 12))
         ttk.Label(import_settings, text="Optional: /data/events or $ for root. Blank = automatic.", foreground=MUTED).pack(side="left")
@@ -83,7 +86,7 @@ class App:
             tabs.add(page, text=name)
         self.overview = tk.Text(overview, bg=PANEL, fg=TEXT, font=("Consolas", 11), relief="flat", padx=18, pady=14, wrap="word", state="disabled", height=10)
         self.overview.pack(fill="both", expand=True)
-        self.write_overview("LOCAL BY DESIGN\n\nAll analysis runs on this machine. No telemetry, API keys, external fonts, or network services.\n\nGET STARTED\n\n1. Create a case database in a folder you control.\n2. Import Windows events, CEF/LEEF, W3C, nested JSON, CSV/TSV, or text logs.\n3. Review Sources & quality for decode warnings, missing dates, and rejected records.\n4. Analyze, inspect findings, and export a local report.\n\nPublic IPs alone are not suspicious. Findings are explainable leads, not verdicts.\n\nUse samples/ for a synthetic walkthrough. The README describes field mapping and rule limits.")
+        self.write_overview("LOCAL BY DESIGN\n\nAll analysis runs on this machine. No telemetry, API keys, external fonts, or network services.\n\nGET STARTED\n\n1. Create a case database in a folder you control.\n2. Import logs or archives of logs. The format and encoding are detected from the content; Input format overrides it.\n3. Review Sources & quality for decode warnings, missing dates, and rejected records.\n4. Analyze, inspect findings, and export a local report.\n\nPublic IPs alone are not suspicious. Findings are explainable leads, not verdicts.\n\nUse samples/ for a synthetic walkthrough. The README describes field mapping and rule limits.")
         searchbar = ttk.Frame(events)
         searchbar.pack(fill="x", pady=(0, 8))
         self.filter_vars = {}
@@ -112,7 +115,7 @@ class App:
         self.finding_tree = self.tree(findings, ("rule", "entity", "events", "sources", "reason"), (150, 170, 70, 70, 600))
         self.finding_tree.bind("<Double-1>", lambda event: self.pivot(tabs, events))
         ttk.Label(sources, text="Parse/decode warnings = retained events with incomplete or ambiguous parsing. Inspect event evidence for details.", foreground=MUTED).pack(anchor="w", pady=(0, 8))
-        self.source_tree = self.tree(sources, ("id", "name", "records", "rejected", "undated", "assumed", "decode_warnings", "timezone_offset", "syslog_year"), (45, 230, 100, 90, 90, 90, 140, 120, 90))
+        self.source_tree = self.tree(sources, ("id", "name", "detected_format", "encoding", "records", "rejected", "undated", "assumed", "decode_warnings", "timezone_offset", "syslog_year", "notes"), (45, 230, 110, 110, 90, 80, 80, 80, 130, 110, 90, 320))
         note_actions = ttk.Frame(notes)
         note_actions.pack(fill="x", pady=(0, 8))
         for label, callback in (("Refresh notes", self.load_notes), ("Delete selected note", self.remove_note)):
@@ -287,7 +290,7 @@ class App:
     def ingest(self):
         if not self.require_case():
             return
-        paths = filedialog.askopenfilenames(title="Import local logs", filetypes=[("All supported logs", "*.evtx *.etl *.xml *.csv *.tsv *.json *.jsonl *.ndjson *.cef *.leef *.w3c *.log *.txt *.syslog *.gz"), ("Structured security/web logs", "*.cef *.leef *.w3c *.log"), ("JSON exports", "*.json *.jsonl *.ndjson"), ("Windows events and traces", "*.evtx *.etl *.xml"), ("All files", "*")])
+        paths = filedialog.askopenfilenames(title="Import local logs", filetypes=[("All files (format is detected from content)", "*"), ("Common log files", "*.evtx *.etl *.xml *.csv *.tsv *.json *.jsonl *.ndjson *.cef *.leef *.w3c *.log *.txt *.syslog"), ("Archives and compressed files", "*.zip *.tar *.tgz *.gz *.bz2 *.xz *.zst"), ("Windows events and traces", "*.evtx *.etl *.xml")])
         if not paths:
             return
         try:
@@ -296,15 +299,15 @@ class App:
             messagebox.showerror("Invalid year", "Enter a four-digit syslog year or leave it blank.")
             return
         offset = self.offset.get()
-        input_format, json_path = self.input_format.get(), self.json_path.get().strip()
+        input_format, json_path, date_order = self.input_format.get(), self.json_path.get().strip(), self.date_order.get()
         self.findings = []
         self.fill(self.finding_tree, [])
         def task():
             results = []
             for path in paths:
                 try:
-                    result = import_file(self.case, path, offset, year, lambda s: self.messages.put(("progress", s)), self.cancel, input_format, json_path)
-                    results.append(f"{Path(path).name}: {result['records']:,} imported; {result['rejected']:,} rejected; {result['undated']:,} undated; {result['decode_warnings']:,} parse/decode warnings")
+                    result = import_file(self.case, path, offset, year, lambda s: self.messages.put(("progress", s)), self.cancel, input_format, json_path, date_order)
+                    results.append(import_summary(Path(path).name, result))
                 except Exception as exc:
                     results.append(f"{Path(path).name}: {exc}")
                 if self.cancel.is_set():

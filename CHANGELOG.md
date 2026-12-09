@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 - 2026-12-09
+
+- Files are read by content, not by name. The extension allowlist is gone: rotated logs (`auth.log.1`, `access.log-20261110`), files with no extension, JSON lines in `.json` or `.log` files, tab or comma tables in `.txt` files, Zeek TSV logs and Windows Event XML are recognized from their first lines. `--format` (new value `csv`) overrides the detection for any file.
+- ZIP and TAR archives (plain, gzip, bzip2, xz; nested up to three levels) are imported member by member. Each member is its own source (`bundle.zip!path/file.log`); unreadable members are skipped and listed. bzip2 and xz single files are read like gzip, and compression is detected by content.
+- Encodings: UTF-16 with or without BOM and UTF-32 are decoded. In UTF-8 files, bytes that are not UTF-8 are read as Windows-1252 and counted on the source instead of rolling the file back. Binary files (PCAP, SQLite, legacy EVT, executables and others) are refused with the reason.
+- Timestamps: Unix micro and nanoseconds, Windows FILETIME, `yyyy/MM/dd`, web-server `10/Nov/2026:08:01:02 +0100`, English month names (`Nov 10 2026`, RFC 2822, ctime), and numeric day/month dates with optional AM/PM. New **Date order** setting (`--date-order dmy|mdy`) for ambiguous dates; on `auto` they stay undated. Plain text lines get their time from a leading timestamp in any of these forms.
+- Search covers source fields that have no normalized column, as `name=value`. Values already in a normalized column or in the message are not stored twice.
+- Fixed: Windows Firewall logs (`#Time Format: Local`) were stamped as UTC and their addresses were not mapped. A line starting with an ISO timestamp no longer turns its next word into a host (`ERROR`, `stderr`). Linux audit records no longer put the remote peer in the host field; their time, user and failed logons are read. A CSV without a header row no longer loses its first row. Several `Event` elements without an `Events` root (`wevtutil qe`) are read. The report text still described fixed five-minute buckets.
+- Case schema 5 adds the search text column and per-source `detected_format`, `encoding` and `notes`; 0.1 to 0.5 cases migrate automatically on open and the search index is rebuilt once. Earlier versions cannot open an upgraded case.
+- Changed behavior to be aware of: a `.log` or `.txt` file that holds JSON lines or a table is now parsed as such (use `--format text` for the old reading); a non UTF-8 byte no longer fails the import; the CLI `import` command prints a summary line before the JSON result.
+
 ## 0.5.0 - 2026-11-11
 
 - Indexed free-text search: a SQLite FTS5 trigram index over host, user, action, message, provider and channel. Results are the same case-insensitive substring matches as before. Terms under three characters, and SQLite builds without the trigram tokenizer, fall back to the table scan. Expect a larger case file and a slower import in exchange (about 45 and 25 percent in a 300,000-event test).

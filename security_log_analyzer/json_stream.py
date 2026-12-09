@@ -36,6 +36,19 @@ def pointer_text(parts):
     return "/" + "/".join(str(p).replace("~", "~0").replace("/", "~1") for p in parts) if parts else "$"
 
 
+def search_pairs(value):
+    """(dotted path, scalar) for every value in an event, arrays included, for the search text."""
+    stack = [("", value, 0)]
+    while stack:
+        prefix, item, depth = stack.pop()
+        if isinstance(item, dict) and depth <= MAX_DEPTH:
+            stack.extend((f"{prefix}.{key}" if prefix else str(key), child, depth + 1) for key, child in reversed(list(item.items())))
+        elif isinstance(item, (list, tuple)) and depth <= MAX_DEPTH:
+            stack.extend((prefix, child, depth + 1) for child in reversed(item))
+        elif not isinstance(item, (dict, list, tuple)):
+            yield prefix, item
+
+
 def nested_record(original, path="$"):
     # Existing Windows decoder JSON round trips keep their explicit metadata.
     if original.get("windows_event") is True:

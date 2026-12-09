@@ -8,7 +8,7 @@ from .core import connect, filters, has_search_index, summary, list_annotations,
 
 LIMITS = (
     "Triage indicators are not proof of compromise. Public IP addresses are not inherently suspicious. "
-    "Rules use fixed five-minute UTC buckets, not sliding windows; activity crossing a bucket boundary can be missed. "
+    "The two IP rules use five-minute sliding windows and report one finding per source IP, for its busiest window. "
     "Events without usable timestamps are excluded from time-based rules. Correlation links matching source IPs across "
     "imports and may combine unrelated clients behind NAT. No geolocation, reputation service, or network lookup is used. "
     "Parse/decode warnings flag incomplete or ambiguous parsing, including Windows message rendering; inspect source quality. "
@@ -66,7 +66,7 @@ def export_report(case, path, findings, configuration=None):
     document += f"<p>UTC range: {esc(stats['first'])} to {esc(stats['last'])}</p><p class='note'>{esc(LIMITS)}</p>"
     document += "<h2>Rule configuration</h2><pre>" + esc(json.dumps(report["rules"], indent=2)) + "</pre>"
     document += "<h2>Findings</h2>" + (table(findings, ["rule", "entity", "events", "first", "last", "sources", "evidence_id", "reason"]) if findings else "<p>No configured rules matched. This does not establish absence of malicious activity.</p>")
-    document += "<h2>Source provenance</h2>" + table(stats["imports"], ["id", "name", "sha256", "records", "rejected", "undated", "assumed", "decode_warnings", "timezone_offset", "syslog_year"])
+    document += "<h2>Source provenance</h2>" + table(stats["imports"], ["id", "name", "sha256", "detected_format", "encoding", "records", "rejected", "undated", "assumed", "decode_warnings", "timezone_offset", "syslog_year", "notes"])
     document += "<h2>Top IP observations</h2>" + table(stats["ips"], ["ip", "count", "scope"])
     document += "<h2>Analyst notes</h2>" + (table(report["annotations"], ["event_ref", "timestamp", "host", "src_ip", "dst_ip", "event_id", "tag", "note", "created_at"]) if report["annotations"] else "<p>No tags or notes recorded.</p>")
     document += "<h2>Timeline: latest 48 populated UTC hours</h2>" + table(stats["timeline"], ["hour", "count"])

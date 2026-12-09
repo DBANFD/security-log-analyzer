@@ -1,14 +1,14 @@
 # Security Log Analyzer
 
-Investigate security exports locally. Import Windows EVTX/ETL, CEF/LEEF, IIS/W3C, nested JSON, Sentinel and Defender exports, Syslog, and firewall logs into a SQLite case, correlate activity, inspect evidence, and export reports.
+Investigate security exports locally. Import Windows EVTX/ETL, CEF/LEEF, IIS/W3C, nested JSON, Sentinel and Defender exports, Syslog, firewall logs, and ZIP/TAR bundles of them into a SQLite case, correlate activity, inspect evidence, and export reports. The format, encoding and compression are detected from the file content, not from its name.
 
-This is a native Python/Tk desktop application with a command-line interface. It makes no network requests and has no external runtime packages. Version 0.5.0 adds indexed search, sliding-window rules and custom Windows event rules from a JSON file. It is a triage tool, not a replacement for a SIEM or a forensic suite.
+This is a native Python/Tk desktop application with a command-line interface. It makes no network requests and has no external runtime packages. Version 0.6.0 reads files by content (any name, UTF-16, archives, bzip2/xz), understands many more timestamp formats, and makes unmapped fields searchable. It is a triage tool, not a replacement for a SIEM or a forensic suite.
 
 ![Desktop overview showing synthetic demo data](docs/screenshot.png)
 
 ## Download
 
-[Download Windows x64 portable ZIP](https://github.com/DBANFD/security-log-analyzer/releases/latest/download/Security-Log-Analyzer-v0.5.0-windows-x64.zip) | [All release assets](https://github.com/DBANFD/security-log-analyzer/releases/latest) | [Build status](https://github.com/DBANFD/security-log-analyzer/actions)
+[Download Windows x64 portable ZIP](https://github.com/DBANFD/security-log-analyzer/releases/latest/download/Security-Log-Analyzer-v0.6.0-windows-x64.zip) | [All release assets](https://github.com/DBANFD/security-log-analyzer/releases/latest) | [Build status](https://github.com/DBANFD/security-log-analyzer/actions)
 
 Extract the complete ZIP and run **SecurityLogAnalyzer.exe**. No Python installation is required. Keep the `_internal` folder beside the executables. The bundle also includes `security-log-analyzer-cli.exe`, synthetic samples, and documentation. Downloads are unsigned. Each release includes a source ZIP, a synthetic HTML report, and SHA-256 checksums.
 
@@ -47,14 +47,16 @@ Create the `reports` directory first. Reports can be opened offline; HTML report
 - Dedicated CEF 0/1 and LEEF 1.0/2.0 parsers, including escaped CEF headers/values and declared LEEF delimiters.
 - IIS/W3C parsing with changing `#Fields` headers, UTC timestamps, request/status fields, and original source lines.
 - Streaming JSON arrays, common export containers, nested field mapping, and optional JSON Pointer selection. Nested JSONL records are also supported.
-- Auto-detection inside `.log` files, with explicit format selection in the desktop and CLI. Malformed CEF/LEEF/W3C lines are retained with parse warnings.
+- Content-based detection for every file: rotated names (`auth.log.1`), files with no extension, JSON lines in `.json` or `.log` files, tables in `.txt` files, Zeek TSV and Event XML are recognized by what is in them. Explicit format selection in the desktop and CLI overrides it. Malformed CEF/LEEF/W3C lines are retained with parse warnings.
+- ZIP and TAR archives (also `.tar.gz`, `.tar.bz2`, `.tar.xz`, nested up to three levels): each member is its own source; unreadable members are skipped and listed.
+- UTF-8, UTF-16 with or without BOM, and UTF-32. Bytes that are not UTF-8 are read as Windows-1252 and counted instead of failing the file.
 - Windows `.evtx` decoding through Windows EventLogReader, including available System metadata, named payloads, and message text.
 - Windows `.etl` best-effort decoding through local `tracerpt` conversion to a temporary EVTX file, followed by the same event reader. Temporary conversion requires additional disk space and is cleaned up on completion/cancellation.
-- Portable Windows Event `.xml` and `.xml.gz` import, plus `.tsv` tables.
+- Portable Windows Event XML import, including `wevtutil qe` output with no root element, plus `.tsv` tables.
 - Provider, event ID, channel, source record ID, and decode-warning fields; exact provider/event-ID filters in the GUI and CLI.
-- CSV with comma, semicolon, or tab delimiters; quoted multiline CSV fields; UTF-8 with optional BOM.
-- JSONL/NDJSON, basic RFC 3164/RFC 5424-style Syslog, and `key=value` firewall records. Optional gzip for each input format.
-- Field normalization for common Sentinel/Defender columns, ISO 8601 and Unix epoch timestamps, IPv4 and IPv6.
+- CSV with comma, semicolon, or tab delimiters; quoted multiline CSV fields; tables without a header row are read by position.
+- JSONL/NDJSON, basic RFC 3164/RFC 5424-style Syslog, `key=value` firewall records, Linux audit records and Zeek TSV logs. Optional gzip, bzip2 or xz for each text format.
+- Field normalization for common Sentinel/Defender columns, IPv4 and IPv6. Timestamps in ISO 8601, Unix epoch (seconds to nanoseconds), Windows FILETIME, web-server, English month-name and numeric day/month forms, with an explicit date-order setting for ambiguous dates.
 - Hourly activity overview, top IP observations, text/IP/time filtering, and full retained record inspection.
 - Authentication bursts, destination fan-out, and user-provided local IP/CIDR indicator matches.
 - Cross-file correlation by source IP in five-minute sliding windows, with source count and evidence event ID.
@@ -64,7 +66,7 @@ Create the `reports` directory first. Reports can be opened offline; HTML report
 
 ## Input contract and mappings
 
-See [docs/FORMATS.md](docs/FORMATS.md) and [docs/STRUCTURED-LOGS.md](docs/STRUCTURED-LOGS.md) for mappings, examples, and limits. CSV headers are required. JSON supports single objects, arrays, and common export containers; use **JSON path** for an unfamiliar or ambiguous container. JSONL uses one object per line. Text with no recognized structure is retained as a message with an unknown timestamp.
+See [docs/FORMATS.md](docs/FORMATS.md) and [docs/STRUCTURED-LOGS.md](docs/STRUCTURED-LOGS.md) for mappings, examples, and limits. A table without a header row is read by position and noted on the source. JSON supports single objects, arrays, and common export containers; use **JSON path** for an unfamiliar or ambiguous container. JSONL uses one object per line. Text with no recognized structure is retained as a message with an unknown timestamp.
 
 The database retains a JSON serialization of each source record. This is not a byte-for-byte preservation of the original export. Keep original files separately; their SHA-256 values are recorded. CSV record numbers are logical record positions including the header, not physical line numbers when fields span lines. Blank text lines are ignored.
 
@@ -72,12 +74,13 @@ CEF/LEEF/W3C retain `raw_line` and their parsed header/attributes. Nested JSON r
 
 ## Structured log quick start
 
-Leave **Input format** on `auto` for typical files. Use `cef`, `leef`, `w3c`, `json`, or `jsonl` to override detection for a `.log` file; `text` disables structured text detection. Leave **JSON path** blank for automatic array selection, or enter a JSON Pointer such as `/data/events`; `$` selects the whole root. Clear the JSON path before importing non-JSON files.
+Leave **Input format** on `auto` for typical files. Use `csv`, `cef`, `leef`, `w3c`, `json`, or `jsonl` to override detection for any file; `text` disables structured text detection. Set **Date order** to `dmy` or `mdy` when a file has dates such as `03/04/2026`; on `auto` those stay undated. Leave **JSON path** blank for automatic array selection, or enter a JSON Pointer such as `/data/events`; `$` selects the whole root. Clear the JSON path before importing non-JSON files.
 
 ```powershell
 py -3 -m security_log_analyzer import cases/structured.sqlite samples/appliance-demo.cef samples/appliance-demo.leef samples/iis-demo.log samples/nested-demo.json
 py -3 -m security_log_analyzer import cases/custom.sqlite export.json --json-path /payload/events
 py -3 -m security_log_analyzer import cases/web.sqlite access.log --format w3c
+py -3 -m security_log_analyzer import cases/host.sqlite collected-logs.zip auth.log.1 --syslog-year 2026 --date-order dmy
 ```
 
 The four new synthetic fixtures produce nine events with no rejected/undated records or parse warnings. The W3C 401/404 examples are HTTP outcomes, not proof of compromise and not inputs to the authentication-burst rule.
@@ -105,7 +108,7 @@ Add your own per-host Windows event rules without rebuilding. Copy `samples/wind
 
 ### Search
 
-Free-text search over host, user, action, message, provider and channel uses a SQLite FTS5 trigram index for terms of three characters or more, and matches the same case-insensitive substrings as before. Shorter terms, and SQLite builds without the trigram tokenizer, use the earlier table scan. In a 300,000-event synthetic case a no-match search took about 1 ms with the index and 130 ms without; the index made the case file about 45 percent larger and the import about 25 percent slower.
+Free-text search covers host, user, action, message, provider and channel, and from 0.6 also every source field that has no normalized column: search for its value, or for `name=value` (`Operation=UserLoginFailed`; JSON fields use the dotted path, `userIdentity.type=IAMUser`). A value that already appears in a normalized column or in the message is not stored a second time, so fully mapped records cost nothing extra. Events imported with 0.5 or earlier keep the earlier coverage until they are imported again into a new case. Search uses a SQLite FTS5 trigram index for terms of three characters or more, and matches the same case-insensitive substrings as before. Shorter terms, and SQLite builds without the trigram tokenizer, use the earlier table scan. In a 300,000-event synthetic case a no-match search took about 1 ms with the index and 130 ms without; the index made the case file about 45 percent larger and the import about 25 percent slower.
 
 Undated records remain searchable and participate in IOC matching but are excluded from timed rules. NAT, proxies, and shared addresses can merge unrelated activity. Public/global address scope is not a reputation signal. No findings does not prove the data is clean. Each rule displays at most 1,000 matching groups/addresses and adds a limit notice if truncated.
 

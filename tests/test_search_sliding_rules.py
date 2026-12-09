@@ -96,7 +96,7 @@ class SearchIndexTests(Base):
         validate_case(self.case)
         with connect(self.case) as db:
             self.assertTrue(has_search_index(db))
-            self.assertEqual(db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()[0], "4")
+            self.assertEqual(db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()[0], "5")
         self.assertEqual(self.results(search="password"), [1])
         validate_case(self.case)  # Idempotent.
 

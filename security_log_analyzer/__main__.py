@@ -1,7 +1,7 @@
 import argparse
 import json
 from . import __version__
-from .core import create_case, validate_case, import_file, analyze, load_indicators, load_rules, load_custom_rules, summary, add_annotation, list_annotations, delete_annotation, source_timeline
+from .core import INPUT_FORMATS, DATE_ORDERS, create_case, validate_case, import_file, import_summary, analyze, load_indicators, load_rules, load_custom_rules, summary, add_annotation, list_annotations, delete_annotation, source_timeline
 from .reports import export_report, export_csv
 
 
@@ -16,7 +16,8 @@ def main():
     ingest.add_argument("files", nargs="+")
     ingest.add_argument("--offset", default="+00:00", help="Timezone for naive timestamps, e.g. +01:00")
     ingest.add_argument("--syslog-year", type=int)
-    ingest.add_argument("--format", dest="input_format", default="auto", choices=("auto", "text", "cef", "leef", "w3c", "json", "jsonl"))
+    ingest.add_argument("--format", dest="input_format", default="auto", choices=INPUT_FORMATS, help="auto picks the parser from the file content; the others override it")
+    ingest.add_argument("--date-order", default="auto", choices=DATE_ORDERS, help="How to read ambiguous dates such as 03/04/2026: dmy or mdy. auto leaves them undated")
     ingest.add_argument("--json-path", default="", help="JSON Pointer to events, e.g. /data/events; $ selects root; blank auto-detects")
     inspect = commands.add_parser("summary")
     inspect.add_argument("case")
@@ -51,7 +52,9 @@ def main():
             create_case(args.case)
             validate_case(args.case)
             for path in args.files:
-                print(json.dumps(import_file(args.case, path, args.offset, args.syslog_year, print, input_format=args.input_format, json_path=args.json_path)))
+                result = import_file(args.case, path, args.offset, args.syslog_year, print, input_format=args.input_format, json_path=args.json_path, date_order=args.date_order)
+                print(import_summary(path, result))
+                print(json.dumps(result, ensure_ascii=False))
         else:
             validate_case(args.case)
             if args.command == "summary":

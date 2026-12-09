@@ -149,6 +149,8 @@ def parse_leef(line, inherited=None):
 class W3CParser:
     def __init__(self):
         self.fields = None
+        self.local_time = False
+        self.software = ""
 
     def parse(self, line):
         if line.startswith("#Fields:"):
@@ -159,6 +161,12 @@ class W3CParser:
             self.fields = fields
             return None
         if line.startswith("#"):
+            # Windows Firewall writes "#Time Format: Local"; IIS and proxies log UTC.
+            directive, _, value = line[1:].partition(":")
+            if directive.strip().lower() == "time format":
+                self.local_time = value.strip().lower() == "local"
+            elif directive.strip().lower() == "software":
+                self.software = value.strip()
             return None
         if not self.fields:
             return warning_record(line, "w3c", "No valid #Fields header; cannot map values")
@@ -171,16 +179,22 @@ class W3CParser:
         original = dict(zip(self.fields, values))
         fields = {k.lower(): v if v != "-" else "" for k, v in original.items()}
         date, time = fields.get("date"), fields.get("time")
-        timestamp = f"{date}T{time}Z" if date and time else ""
+        # A local-time log carries no offset, so the import offset applies to it.
+        timestamp = f"{date}T{time}" + ("" if self.local_time else "Z") if date and time else ""
         status = fields.get("sc-status", "")
         severity = "error" if status.isdigit() and int(status) >= 500 else "warning" if status.startswith("4") else "info"
-        uri = fields.get("cs-uri-stem", "")
+        uri = fields.get("cs-uri-stem", "") or fields.get("cs-host", "")
         if fields.get("cs-uri-query"):
             uri += "?" + fields["cs-uri-query"]
-        message = f"{fields.get('cs-method', '')} {uri} status={status} substatus={fields.get('sc-substatus', '')} time-taken={fields.get('time-taken', '')} user-agent={fields.get('cs(user-agent)', '')}"
+        if fields.get("cs-method") or uri or status:
+            message = f"{fields.get('cs-method', '')} {uri} status={status} substatus={fields.get('sc-substatus', '')} time-taken={fields.get('time-taken', '')} user-agent={fields.get('cs(user-agent)', '')}"
+        else:
+            # Not a web request log (Windows Firewall and similar): show the fields themselves.
+            message = " ".join(f"{k}={v}" for k, v in original.items() if v != "-" and k.lower() not in ("date", "time"))
+        web = "internet information services" in self.software.lower() or not self.software
         return {"source_format": "w3c", "raw_line": line, "w3c_fields": original,
                 "timestamp": timestamp, "host": fields.get("s-computername") or fields.get("s-sitename", ""),
-                "src_ip": fields.get("c-ip", ""), "dst_ip": fields.get("s-ip", ""),
-                "user": fields.get("cs-username", ""), "provider": "IIS/W3C",
-                "action": fields.get("cs-method", ""), "severity": severity, "message": message,
+                "src_ip": fields.get("c-ip") or fields.get("src-ip", ""), "dst_ip": fields.get("s-ip") or fields.get("dst-ip") or fields.get("r-ip", ""),
+                "user": fields.get("cs-username", ""), "provider": "IIS/W3C" if web else self.software,
+                "action": fields.get("cs-method") or fields.get("action") or fields.get("s-action", ""), "severity": severity, "message": message,
                 "decode_warning": "Missing date/time; no timestamp inferred" if not timestamp else ""}
